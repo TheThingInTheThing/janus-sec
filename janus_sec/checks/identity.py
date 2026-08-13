@@ -36,3 +36,14 @@ def current_username() -> str:
 
 def current_primary_gid() -> int:
     return os.getgid()
+
+
+def current_group_ids() -> set[int]:
+    """Return the full set of group IDs the current process belongs to.
+
+    This is the current primary (effective) GID plus every supplementary
+    group from ``os.getgroups()``. A file whose group matches *any* of
+    these belongs to an account the current user is a member of, so it
+    is not an exposure to "other accounts in that group".
+    """
+    return {os.getgid(), *os.getgroups()}
