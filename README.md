@@ -158,7 +158,7 @@ note = "trusted admin group on my machines"
 Same setup as above, plus test dependencies:
 
 ```bash
-pip install pytest pytest-asyncio
+pip install -e ".[dev]"
 pytest -v
 ```
 

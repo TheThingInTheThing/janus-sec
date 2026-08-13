@@ -10,8 +10,7 @@ new checks, additional default targets — are welcome.
 git clone https://github.com/A-S-Manoj/janus-sec.git
 cd janus-sec
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-pip install pytest pytest-asyncio
+pip install -e ".[dev]"
 pytest -v
 ```
 
