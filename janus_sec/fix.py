@@ -53,6 +53,31 @@ def apply_fix(path: Path, target_mode: int) -> FixResult:
 
     before_octal = _mode_octal(current_stat.st_mode)
 
+    # Re-check for a symlink as close to the chmod as possible. lstat above
+    # does not follow symlinks, but os.chmod DOES: if the entry is swapped
+    # for a symlink between our earlier check and this call, chmod would
+    # silently fix whatever the symlink now points at (its target), not the
+    # credential file the user asked us to repair.
+    try:
+        if stat.S_ISLNK(os.lstat(path).st_mode):
+            return FixResult(
+                path=str(path), success=False,
+                before_mode_octal=before_octal, after_mode_octal=None,
+                error="path is now a symlink - not applying fix",
+            )
+    except FileNotFoundError:
+        return FixResult(
+            path=str(path), success=False,
+            before_mode_octal=before_octal, after_mode_octal=None,
+            error="file no longer exists",
+        )
+    except PermissionError:
+        return FixResult(
+            path=str(path), success=False,
+            before_mode_octal=before_octal, after_mode_octal=None,
+            error="permission denied reading current state",
+        )
+
     try:
         os.chmod(path, target_mode)
     except PermissionError:

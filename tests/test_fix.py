@@ -103,3 +103,51 @@ def test_apply_fix_result_is_never_an_exception(tmp_path: Path) -> None:
         assert False, f"apply_fix raised instead of returning a FixResult: {e}"
 
     assert result.success is False
+
+
+def test_apply_fix_aborts_if_path_becomes_symlink_before_chmod(tmp_path: Path, monkeypatch) -> None:
+    """TOCTOU: a file swapped for a symlink after the initial stat but before
+    the fix must abort rather than chmod the symlink's target."""
+    f = tmp_path / "id_rsa"
+    f.write_text("x")
+    os.chmod(f, 0o644)
+
+    # A separate victim that os.chmod would silently modify if it were
+    # allowed to follow the symlink.
+    victim = tmp_path / "victim"
+    victim.write_text("sensitive")
+    os.chmod(victim, 0o755)
+
+    real_lstat = os.lstat
+    calls = {"n": 0}
+
+    def racing_lstat(path, *args, **kwargs):
+        # On the final pre-chmod re-check, the attacker has swapped the
+        # credential file for a symlink pointing at `victim`.
+        calls["n"] += 1
+        if calls["n"] == 2:
+            os.unlink(path)
+            os.symlink(victim, path)
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("janus_sec.fix.os.lstat", racing_lstat)
+
+    result = apply_fix(f, 0o600)
+
+    assert result.success is False
+    assert result.error == "path is now a symlink - not applying fix"
+    assert result.after_mode_octal is None
+    # The victim must NOT have been touched.
+    assert stat.S_IMODE(os.lstat(victim).st_mode) == 0o755
+
+
+def test_apply_fix_normal_path_not_a_symlink_still_works(tmp_path: Path) -> None:
+    """Regular files are unaffected by the TOCTOU guard."""
+    f = tmp_path / "key"
+    f.write_text("x")
+    os.chmod(f, 0o644)
+
+    result = apply_fix(f, 0o600)
+
+    assert result.success is True
+    assert result.after_mode_octal == "600"
